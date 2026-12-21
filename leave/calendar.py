@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import csv
 from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
+from pathlib import Path
 
 DEFAULT_WEEKEND: frozenset[int] = frozenset({5, 6})
 """Saturday and Sunday, as returned by :meth:`datetime.date.weekday`."""
@@ -35,6 +37,38 @@ class WorkCalendar:
     def add_holiday(self, day: date, name: str = "Public holiday") -> None:
         """Register ``day`` as a public holiday."""
         self._holidays[day] = name
+
+    def load_holidays_from_csv(self, path: str | Path) -> int:
+        """Add holidays from a CSV file of ``date,name`` rows.
+
+        Dates must be ISO formatted (``YYYY-MM-DD``). An optional ``date,name``
+        header row and blank lines are skipped; a missing name falls back to
+        ``"Public holiday"``.
+
+        Returns:
+            The number of holidays read from the file.
+
+        Raises:
+            ValueError: If a row does not contain a valid date.
+        """
+        loaded = 0
+        with open(path, newline="", encoding="utf-8") as handle:
+            for line_number, row in enumerate(csv.reader(handle), start=1):
+                if not row or not row[0].strip():
+                    continue
+                raw_date = row[0].strip()
+                if line_number == 1 and raw_date.lower() == "date":
+                    continue
+                try:
+                    day = date.fromisoformat(raw_date)
+                except ValueError:
+                    raise ValueError(
+                        f"{path}:{line_number}: invalid date {raw_date!r}"
+                    ) from None
+                name = row[1].strip() if len(row) > 1 else ""
+                self.add_holiday(day, name or "Public holiday")
+                loaded += 1
+        return loaded
 
     def is_holiday(self, day: date) -> bool:
         """Return ``True`` if ``day`` is a registered public holiday."""
