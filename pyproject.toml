@@ -1,0 +1,15 @@
+[project]
+name = "leave-management-demo"
+version = "0.1.0"
+description = "In-memory employee leave management demo"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
