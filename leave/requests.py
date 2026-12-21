@@ -14,6 +14,12 @@ from leave.errors import (
 from leave.models import LeaveRequest, LeaveType, RequestStatus
 from leave.store import LeaveStore
 
+BLOCKING_STATUSES: tuple[RequestStatus, ...] = (
+    RequestStatus.PENDING,
+    RequestStatus.APPROVED,
+)
+"""Statuses of existing requests that new requests may not overlap."""
+
 
 def submit_request(
     store: LeaveStore,
@@ -40,7 +46,9 @@ def submit_request(
 
     Raises:
         EmployeeNotFoundError: If the employee does not exist.
-        InvalidRequestError: If the employee is inactive or the dates are invalid.
+        InvalidRequestError: If the employee is inactive, the dates are invalid,
+            or the period overlaps one of the employee's pending or approved
+            requests.
         InsufficientBalanceError: If annual leave exceeds the available balance.
     """
     employee = store.get_employee(employee_id)
@@ -56,6 +64,13 @@ def submit_request(
     working_days = calendar.working_days_between(start_date, end_date)
     if working_days < 1:
         raise InvalidRequestError("Requested period contains no working days")
+
+    conflict = find_overlapping_request(store, employee_id, start_date, end_date)
+    if conflict is not None:
+        raise InvalidRequestError(
+            f"Requested dates overlap {conflict.status} leave request {conflict.id} "
+            f"({conflict.start_date.isoformat()} to {conflict.end_date.isoformat()})"
+        )
 
     if leave_type is LeaveType.ANNUAL:
         balance = annual_balance(store, employee_id)
@@ -75,6 +90,20 @@ def submit_request(
         reason=reason.strip(),
     )
     return store.add_request(request)
+
+
+def find_overlapping_request(
+    store: LeaveStore, employee_id: int, start_date: date, end_date: date
+) -> LeaveRequest | None:
+    """Return the employee's first pending or approved request sharing any day
+    with ``[start_date, end_date]``, or ``None`` if the period is free.
+
+    Rejected and cancelled requests are ignored.
+    """
+    for existing in store.requests_for_employee(employee_id, BLOCKING_STATUSES):
+        if existing.start_date <= end_date and start_date <= existing.end_date:
+            return existing
+    return None
 
 
 def approve_request(
