@@ -40,7 +40,8 @@ def submit_request(
 
     Raises:
         EmployeeNotFoundError: If the employee does not exist.
-        InvalidRequestError: If the employee is inactive or the dates are invalid.
+        InvalidRequestError: If the employee is inactive, the dates are invalid,
+            or they clash with a pending or approved request of the employee.
         InsufficientBalanceError: If annual leave exceeds the available balance.
     """
     employee = store.get_employee(employee_id)
@@ -56,6 +57,15 @@ def submit_request(
     working_days = calendar.working_days_between(start_date, end_date)
     if working_days < 1:
         raise InvalidRequestError("Requested period contains no working days")
+
+    for existing in store.requests_for_employee(
+        employee_id, [RequestStatus.PENDING, RequestStatus.APPROVED]
+    ):
+        if _periods_overlap(start_date, end_date, existing.start_date, existing.end_date):
+            raise InvalidRequestError(
+                f"Dates conflict with existing request #{existing.id} "
+                f"({existing.status}, {existing.start_date} - {existing.end_date})"
+            )
 
     if leave_type is LeaveType.ANNUAL:
         balance = annual_balance(store, employee_id)
@@ -142,6 +152,13 @@ def cancel_request(
         )
     request.status = RequestStatus.CANCELLED
     return request
+
+
+def _periods_overlap(
+    first_start: date, first_end: date, second_start: date, second_end: date
+) -> bool:
+    """Return ``True`` if two inclusive date ranges share at least one day."""
+    return max(first_start, second_start) <= min(first_end, second_end)
 
 
 def _decide(
