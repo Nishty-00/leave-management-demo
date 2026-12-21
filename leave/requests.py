@@ -40,7 +40,8 @@ def submit_request(
 
     Raises:
         EmployeeNotFoundError: If the employee does not exist.
-        InvalidRequestError: If the employee is inactive or the dates are invalid.
+        InvalidRequestError: If the employee is inactive, the dates are invalid,
+            or the employee already has approved leave on any of the dates.
         InsufficientBalanceError: If annual leave exceeds the available balance.
     """
     employee = store.get_employee(employee_id)
@@ -56,6 +57,10 @@ def submit_request(
     working_days = calendar.working_days_between(start_date, end_date)
     if working_days < 1:
         raise InvalidRequestError("Requested period contains no working days")
+
+    approved = store.requests_for_employee(employee_id, [RequestStatus.APPROVED])
+    if any(r.start_date <= end_date and start_date <= r.end_date for r in approved):
+        raise InvalidRequestError("Employee already has approved leave on these dates")
 
     if leave_type is LeaveType.ANNUAL:
         balance = annual_balance(store, employee_id)
