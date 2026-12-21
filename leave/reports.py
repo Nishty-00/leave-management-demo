@@ -2,11 +2,26 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from leave.calendar import WorkCalendar
-from leave.models import Employee, RequestStatus
+from leave.models import Employee, LeaveRequest, RequestStatus
 from leave.store import LeaveStore
+
+
+@dataclass(frozen=True)
+class TeamAbsence:
+    """Approved leave of one teammate that overlaps a planning window.
+
+    ``overlap_start`` and ``overlap_end`` are the inclusive part of the
+    leave that falls inside the window.
+    """
+
+    employee: Employee
+    request: LeaveRequest
+    overlap_start: date
+    overlap_end: date
 
 
 def on_leave(store: LeaveStore, day: date) -> list[Employee]:
@@ -18,6 +33,34 @@ def on_leave(store: LeaveStore, day: date) -> list[Employee]:
     }
     employees = [store.get_employee(i) for i in employee_ids]
     return sorted(employees, key=lambda e: e.name)
+
+
+def overlapping_absences(
+    store: LeaveStore, team: str, start: date, end: date
+) -> list[TeamAbsence]:
+    """List approved leave of active ``team`` members overlapping ``[start, end]``.
+
+    Intended for planning team coverage: each entry shows who is away and
+    which part of the window their leave occupies. Results are ordered by
+    overlap start, then employee name.
+
+    Raises:
+        ValueError: If ``end`` is before ``start``.
+    """
+    if end < start:
+        raise ValueError("End date must not be before start date")
+    members = {e.id: e for e in store.team_members(team)}
+    absences = [
+        TeamAbsence(
+            employee=members[r.employee_id],
+            request=r,
+            overlap_start=max(r.start_date, start),
+            overlap_end=min(r.end_date, end),
+        )
+        for r in store.list_requests([RequestStatus.APPROVED])
+        if r.employee_id in members and r.start_date <= end and start <= r.end_date
+    ]
+    return sorted(absences, key=lambda a: (a.overlap_start, a.employee.name))
 
 
 def monthly_summary(
