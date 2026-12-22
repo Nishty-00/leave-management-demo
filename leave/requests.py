@@ -12,6 +12,7 @@ from leave.errors import (
     PermissionDeniedError,
 )
 from leave.models import LeaveRequest, LeaveType, RequestStatus
+from leave.notifications import manager_submission_message
 from leave.store import LeaveStore
 
 
@@ -24,6 +25,7 @@ def submit_request(
     end_date: date,
     reason: str = "",
     today: date | None = None,
+    certificate_ref: str | None = None,
 ) -> LeaveRequest:
     """Create a new pending leave request.
 
@@ -65,6 +67,12 @@ def submit_request(
                 f"{balance.available} annual leave days are available"
             )
 
+    certificate = (certificate_ref or "").strip() or None
+    if leave_type is LeaveType.SICK and working_days > 2 and not certificate:
+        raise InvalidRequestError(
+            "Sick leave longer than 2 working days requires a medical certificate reference"
+        )
+
     request = LeaveRequest(
         id=store.next_request_id(),
         employee_id=employee_id,
@@ -73,8 +81,15 @@ def submit_request(
         end_date=end_date,
         working_days=working_days,
         reason=reason.strip(),
+        certificate_ref=certificate,
     )
-    return store.add_request(request)
+    store.add_request(request)
+    if employee.manager_id is None:
+        request.manager_message = None
+    else:
+        manager = store.get_employee(employee.manager_id)
+        request.manager_message = manager_submission_message(request, employee, manager)
+    return request
 
 
 def approve_request(

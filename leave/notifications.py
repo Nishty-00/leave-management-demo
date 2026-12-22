@@ -32,6 +32,23 @@ def _approver_for(store: LeaveStore, employee: Employee) -> Employee:
     return store.get_employee(employee.manager_id)
 
 
+def manager_submission_message(
+    request: LeaveRequest, employee: Employee, manager: Employee
+) -> Notification:
+    """Build the manager message for a newly submitted request."""
+    period = _period(request)
+    body = (
+        f"{employee.name} submitted {request.leave_type} leave "
+        f"for {period} ({request.working_days} working day(s)). "
+        f"Request id: {request.id}."
+    )
+    return Notification(
+        recipient=manager.email,
+        subject=f"Leave request #{request.id} from {employee.name}",
+        body=body,
+    )
+
+
 def submitted_message(store: LeaveStore, request: LeaveRequest) -> Notification:
     """Tell the employee's manager that a new request needs a decision."""
     employee = store.get_employee(request.employee_id)

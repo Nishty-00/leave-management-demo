@@ -67,6 +67,7 @@ class LeaveRequest:
     decided_by: int | None = None
     decided_at: datetime | None = None
     decision_note: str = ""
+    certificate_ref: str | None = None
 
     def covers(self, day: date) -> bool:
         """Return ``True`` if ``day`` falls within the requested period."""
