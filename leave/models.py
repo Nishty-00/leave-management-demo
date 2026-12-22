@@ -60,7 +60,8 @@ class LeaveRequest:
     leave_type: LeaveType
     start_date: date
     end_date: date
-    working_days: int
+    working_days: float
+    half_day: str | None = None
     reason: str = ""
     status: RequestStatus = RequestStatus.PENDING
     created_at: datetime = field(default_factory=datetime.now)
